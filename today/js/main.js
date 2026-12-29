@@ -69,15 +69,10 @@ $(document).ready(function () {
     updateCountdown(now);
     insertDayOfWeek(now);
 
-    // 月齢を計算して表示
-    const startMoonAge = calculateStartMoonAge(now);
-    const endMoonAge = calculateEndMoonAge(now);
-    console.log(startMoonAge, endMoonAge)
-    const moonIndex = getMoonPhaseIndex(startMoonAge, endMoonAge);
-    const moonPhase = moonPhaseNameMaster[moonIndex];
-    const imageName = getMoonImageName(moonIndex);
-    $('#moonPhase').text(moonPhase || '-');
-    $('#moonImage').attr('src', `./img/moon/${imageName}`);
+    // 月の満ち欠けを計算して表示
+    const moonPhase = getMoonPhase(now);
+    $('#moonPhase').text(moonPhase.name);
+    $('#moonImage').attr('src', `./img/moon/${moonPhase.imageIndex}.png`);
 
     loadCSV(rokuyouCsvUrl, function (csvData) {
         const rokuyou = getRokuyou(csvData, now);
@@ -246,122 +241,92 @@ function getSpecialDays(csvData, date) {
     return []; // 該当するデータがない場合は空の配列を返す
 }
 
-function calculateStartMoonAge(date) {
-    // 日付が無効な場合は終了
-    if (isNaN(date.getTime())) return;
+// 月相（新月・上弦・満月・下弦）の時刻を求める関数
+// 計算式: Jean Meeus『Astronomical Algorithms』第49章
+// k: 2000年1月の新月を0とした通し番号（+0.25=上弦、+0.5=満月、+0.75=下弦）
+function calculateMoonPhaseTime(k) {
+    const T = k / 1236.85;
+    const rad = Math.PI / 180;
+    const quarter = Math.round((k - Math.floor(k)) * 4); // 0:新月 1:上弦 2:満月 3:下弦
 
-    // 0時00分に変更
-    date.setHours(0, 0, 0, 0);
+    const E = 1 - 0.002516 * T - 0.0000074 * T * T;
+    const M = (2.5534 + 29.10535670 * k - 0.0000014 * T * T) * rad;                          // 太陽の平均近点角
+    const Mp = (201.5643 + 385.81693528 * k + 0.0107582 * T * T + 0.00001238 * T ** 3) * rad; // 月の平均近点角
+    const F = (160.7108 + 390.67050284 * k - 0.0016118 * T * T - 0.00000227 * T ** 3) * rad;  // 月の緯度引数
+    const omega = (124.7746 - 1.56375588 * k + 0.0020672 * T * T) * rad;                      // 昇交点黄経
+    const sin = Math.sin;
+    const cos = Math.cos;
 
-    return calculateMoonAge(date);
-}
+    // 平均の月相時刻（ユリウス日）
+    let jde = 2451550.09766 + 29.530588861 * k + 0.00015437 * T * T;
 
-function calculateEndMoonAge(date) {
-    // 日付が無効な場合は終了
-    if (isNaN(date.getTime())) return;
-
-    // 2時23分に変更
-    date.setHours(23, 59, 59, 999);
-
-    return calculateMoonAge(date);
-}
-
-// 月齢を計算する関数
-function calculateMoonAge(date) {
-    // 日付が無効な場合は終了
-    if (isNaN(date.getTime())) return null;
-
-    // 定数の定義
-    const MILLISECONDS_PER_DAY = 86400000; // 1日あたりのミリ秒数
-    const BASE_DATE_ADJUSTMENT = 6.475;    // 基準日調整値
-    const AVERAGE_LUNAR_CYCLE = 29.530588853; // 平均月の周期（日）
-    const START_DATE = new Date('2000-01-01T12:00:00Z').getTime(); // 基準日時
-    const SECONDS_PER_YEAR = 31557600000; // 1年の秒数
-    const LUNAR_CYCLE_CORRECTION_FACTOR = 0.000000002162; // 月の周期に対する補正係数
-
-    // 経過日数を計算
-    const daysSinceReference = date.getTime() / MILLISECONDS_PER_DAY - BASE_DATE_ADJUSTMENT;
-
-    // 平均朔望月を計算
-    const meanLunarCycle = AVERAGE_LUNAR_CYCLE + LUNAR_CYCLE_CORRECTION_FACTOR * ((date.getTime() - START_DATE) / SECONDS_PER_YEAR);
-
-    // 月齢を計算
-    const moonAge = daysSinceReference > 0
-        ? daysSinceReference % meanLunarCycle
-        : (meanLunarCycle + (daysSinceReference % meanLunarCycle)) % meanLunarCycle;
-
-    return moonAge;
-}
-
-
-// 月齢から月の日本語名を取得する関数
-function getMoonPhaseIndex(startMoonAge, endMoonAge) {
-    if (startMoonAge <= 1 && 1 <= endMoonAge) {
-        return 1;
-    } else if (startMoonAge <= 2 && 2 <= endMoonAge) {
-        return 2;
-    } else if (startMoonAge <= 3 && 3 <= endMoonAge) {
-        return 3;
-    } else if (startMoonAge <= 4 && 4 <= endMoonAge) {
-        return 4;
-    } else if (startMoonAge <= 5 && 5 <= endMoonAge) {
-        return 5;
-    } else if (startMoonAge <= 6 && 6 <= endMoonAge) {
-        return 6;
-    } else if (startMoonAge <= 7 && 7 <= endMoonAge) {
-        return 7;
-    } else if (startMoonAge <= 8 && 8 <= endMoonAge) {
-        return 8;
-    } else if (startMoonAge <= 9 && 9 <= endMoonAge) {
-        return 9;
-    } else if (startMoonAge <= 10 && 10 <= endMoonAge) {
-        return 10;
-    } else if (startMoonAge <= 11 && 11 <= endMoonAge) {
-        return 11;
-    } else if (startMoonAge <= 12 && 12 <= endMoonAge) {
-        return 12;
-    } else if (startMoonAge <= 13 && 13 <= endMoonAge) {
-        return 13;
-    } else if (startMoonAge <= 14 && 14 <= endMoonAge) {
-        return 14;
-    } else if (startMoonAge <= 15 && 15 <= endMoonAge) {
-        return 15;
-    } else if (startMoonAge <= 16 && 16 <= endMoonAge) {
-        return 16;
-    } else if (startMoonAge <= 17 && 17 <= endMoonAge) {
-        return 17;
-    } else if (startMoonAge <= 18 && 18 <= endMoonAge) {
-        return 18;
-    } else if (startMoonAge <= 19 && 19 <= endMoonAge) {
-        return 19;
-    } else if (startMoonAge <= 20 && 20 <= endMoonAge) {
-        return 20;
-    } else if (startMoonAge <= 21 && 21 <= endMoonAge) {
-        return 21;
-    } else if (startMoonAge <= 22 && 22 <= endMoonAge) {
-        return 22;
-    } else if (startMoonAge <= 23 && 23 <= endMoonAge) {
-        return 23;
-    } else if (startMoonAge <= 24 && 24 <= endMoonAge) {
-        return 24;
-    } else if (startMoonAge <= 25 && 25 <= endMoonAge) {
-        return 25;
-    } else if (startMoonAge <= 26 && 26 <= endMoonAge) {
-        return 26;
-    } else if (startMoonAge <= 27 && 27 <= endMoonAge) {
-        return 27;
-    } else if (startMoonAge <= 28 && 28 <= endMoonAge) {
-        return 28;
-    } else if (startMoonAge <= 29 && 29 <= endMoonAge) {
-        return 29;
+    // 月と太陽の軌道のゆがみによる補正
+    if (quarter === 0 || quarter === 2) {
+        const c = quarter === 0
+            ? [-0.40720, 0.17241, 0.01608, 0.01039, 0.00739, -0.00514, 0.00208]
+            : [-0.40614, 0.17302, 0.01614, 0.01043, 0.00734, -0.00515, 0.00209];
+        jde += c[0] * sin(Mp) + c[1] * E * sin(M) + c[2] * sin(2 * Mp) + c[3] * sin(2 * F)
+            + c[4] * E * sin(Mp - M) + c[5] * E * sin(Mp + M) + c[6] * E * E * sin(2 * M)
+            - 0.00111 * sin(Mp - 2 * F) - 0.00057 * sin(Mp + 2 * F) + 0.00056 * E * sin(2 * Mp + M)
+            - 0.00042 * sin(3 * Mp) + 0.00042 * E * sin(M + 2 * F) + 0.00038 * E * sin(M - 2 * F)
+            - 0.00024 * E * sin(2 * Mp - M) - 0.00017 * sin(omega);
     } else {
-        return 0; //該当しない場合新月た
+        jde += -0.62801 * sin(Mp) + 0.17172 * E * sin(M) - 0.01183 * E * sin(Mp + M)
+            + 0.00862 * sin(2 * Mp) + 0.00804 * sin(2 * F) + 0.00454 * E * sin(Mp - M)
+            + 0.00204 * E * E * sin(2 * M) - 0.00180 * sin(Mp - 2 * F) - 0.00070 * sin(Mp + 2 * F)
+            - 0.00040 * sin(3 * Mp) - 0.00034 * E * sin(2 * Mp - M) + 0.00032 * E * sin(M + 2 * F)
+            + 0.00032 * E * sin(M - 2 * F) - 0.00028 * E * E * sin(Mp + 2 * M)
+            + 0.00027 * E * sin(2 * Mp + M) - 0.00017 * sin(omega);
+        const W = 0.00306 - 0.00038 * E * cos(M) + 0.00026 * cos(Mp)
+            - 0.00002 * cos(Mp - M) + 0.00002 * cos(Mp + M) + 0.00002 * cos(2 * F);
+        jde += quarter === 1 ? W : -W;
     }
-    
+
+    const DELTA_T_DAYS = 70 / 86400;    // 地球時と世界時の差（約70秒）
+    const UNIX_EPOCH_JD = 2440587.5;    // 1970年1月1日0時（世界時）のユリウス日
+    return new Date((jde - DELTA_T_DAYS - UNIX_EPOCH_JD) * 86400000);
 }
 
-// 月の画像名を取得
-function getMoonImageName(moonAge) {
-    const index = Math.floor(moonAge);
-    return `${index}.png`;
+// 日付を通し日数に変換する関数（日数の差を求めるため）
+function toDayNumber(date) {
+    return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000;
+}
+
+// 日付から月の名称と画像番号を取得する関数
+function getMoonPhase(date) {
+    const today = toDayNumber(date);
+    const phaseDay = k => toDayNumber(calculateMoonPhaseTime(k));
+
+    // 今日以前で最も近い新月を探す
+    let k = Math.floor((date.getTime() - Date.UTC(2000, 0, 6)) / 86400000 / 29.530588861) + 2;
+    while (phaseDay(k) > today) k--;
+
+    const newMoon = phaseDay(k);
+    const firstQuarter = phaseDay(k + 0.25);
+    const fullMoon = phaseDay(k + 0.5);
+    const lastQuarter = phaseDay(k + 0.75);
+    const nextNewMoon = phaseDay(k + 1);
+
+    const named = index => ({ name: moonPhaseNameMaster[index], imageIndex: index });
+
+    if (today === firstQuarter) return named(7);
+    if (today === fullMoon) return named(15);
+    if (today === lastQuarter) return named(22);
+
+    // 新月から満月まで
+    if (today < fullMoon) {
+        const fromNew = today - newMoon;
+        const toFull = fullMoon - today;
+        if (fromNew <= 6) return named(fromNew);
+        if (toFull <= 6) return named(15 - toFull);
+        return { name: `満月まで${toFull}日前`, imageIndex: today < firstQuarter ? 6 : 8 };
+    }
+
+    // 満月から次の新月まで
+    const fromFull = today - fullMoon;
+    const toNew = nextNewMoon - today;
+    if (fromFull <= 5) return named(15 + fromFull);
+    if (toNew === 1 && nextNewMoon - newMoon === 30) return named(29);
+    if (toNew <= 5) return named(29 - toNew);
+    return { name: `新月まで${toNew}日前`, imageIndex: today < lastQuarter ? 21 : 23 };
 }
